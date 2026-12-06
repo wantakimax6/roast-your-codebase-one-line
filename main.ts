@@ -133,6 +133,32 @@ function checkLine(line: string): void {
       );
     }
   }
+  // Unicode space separators (U+00A0 non-breaking space, U+1680, the
+  // U+2000–U+200A spaces, U+202F, U+205F, U+3000 ideographic space)
+  // look exactly like a normal space but are different characters:
+  // the gate counts them, the judge may render them differently, and
+  // a copy-paste could swap one in without anyone noticing. Only the
+  // plain ASCII space belongs in a one-line roast. Two plain spaces
+  // in a row are the same kind of waste: invisible padding that eats
+  // the 180-character cap for nothing.
+  for (const ch of line) {
+    const code = ch.codePointAt(0) as number;
+    if (
+      code === 0xa0 ||
+      code === 0x1680 ||
+      (code >= 0x2000 && code <= 0x200a) ||
+      code === 0x202f ||
+      code === 0x205f ||
+      code === 0x3000
+    ) {
+      throw new Error(
+        `Roast must use plain ASCII spaces only (found U+${code.toString(16).toUpperCase().padStart(4, "0")}).`,
+      );
+    }
+  }
+  if (line.includes("  ")) {
+    throw new Error("Roast must not contain two spaces in a row.");
+  }
   // One sentence: exactly one terminal full stop, at the end, and no
   // other sentence-ending mark anywhere in the line. The em dash is a
   // clause break inside the sentence, not a second sentence.
@@ -158,7 +184,19 @@ function checkLine(line: string): void {
 async function main(): Promise<void> {
   checkLine(ROAST);
 
-  const outputDir = process.env.MAKEFUN_OUTPUT_DIR ?? "out";
+  const outputDirRaw = process.env.MAKEFUN_OUTPUT_DIR;
+  // An explicitly set but empty (or whitespace-only) output directory
+  // is a misconfiguration, not a default: join("", "entry.txt") is
+  // just "entry.txt", so the program would silently write into the
+  // current working directory instead of the intended output folder
+  // and the grader would find nothing. Fail loudly instead; only an
+  // unset variable falls back to "out".
+  if (outputDirRaw !== undefined && outputDirRaw.trim().length === 0) {
+    throw new Error(
+      "MAKEFUN_OUTPUT_DIR is set but empty: unset it to use the default output directory, or set it to a real path.",
+    );
+  }
+  const outputDir = outputDirRaw ?? "out";
   const outputPath = join(outputDir, "entry.txt");
 
   await mkdir(outputDir, { recursive: true });
